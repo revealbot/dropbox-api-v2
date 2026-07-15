@@ -1,0 +1,85 @@
+# frozen_string_literal: true
+
+require 'dropbox_api_v2/collection'
+require 'dropbox_api_v2/content_request'
+require 'dropbox_api_v2/entry'
+require 'dropbox_api_v2/error_middleware'
+require 'dropbox_api_v2/errors'
+require 'dropbox_api_v2/folder_walker'
+require 'dropbox_api_v2/http_request'
+require 'dropbox_api_v2/http_response'
+require 'dropbox_api_v2/media_url'
+
+module DropboxApiV2
+  class Client
+    METADATA_PATH = '2/sharing/get_shared_link_metadata'
+    LIST_FOLDER_PATH = '2/files/list_folder'
+    LIST_FOLDER_CONTINUE_PATH = '2/files/list_folder/continue'
+    SHARED_LINK_FILE_PATH = '2/sharing/get_shared_link_file'
+
+    attr_reader :access_token, :walker
+
+    def initialize(access_token, walker: nil)
+      @access_token = access_token
+      @walker = walker || FolderWalker.new(self)
+    end
+
+    # Metadata of a shared link. Returns a FileEntry or a FolderEntry, branch on #file?
+    # rather than on the shape of the url, Dropbox has changed link formats before.
+    # Pass path to address a file nested under a shared folder link.
+    def shared_link_metadata(url, path: nil, link_password: nil)
+      response = post(METADATA_PATH, url: url, path: path, link_password: link_password)
+      Entry.build(response.parsed_body)
+    end
+
+    # A single page of a shared folder. Path is '' for the shared root, not '/'.
+    def list_folder(url, path: '', link_password: nil, **params)
+      response = post(LIST_FOLDER_PATH, params.merge(path: path, shared_link: shared_link(url, link_password)))
+      Collection.new(response)
+    end
+
+    def list_folder_continue(cursor)
+      Collection.new(post(LIST_FOLDER_CONTINUE_PATH, cursor: cursor))
+    end
+
+    # Every entry under a shared folder link, pages and nested folders followed.
+    def entries(url, path: '', recursive: true, link_password: nil)
+      walker.entries(url, path: path, recursive: recursive, link_password: link_password)
+    end
+
+    def files(url, path: '', recursive: true, link_password: nil)
+      walker.files(url, path: path, recursive: recursive, link_password: link_password)
+    end
+
+    # Direct content url of a shared file, or of a file nested under a shared folder link.
+    # Folder listings carry no url, so each file costs one call, mind the rate limit.
+    def media_url(url, path: nil, link_password: nil)
+      shared_link_metadata(url, path: path, link_password: link_password).raw_url
+    end
+
+    # Raw bytes of a shared file, skipping the media url round trip. Content endpoints
+    # do not support app auth, this one needs a user access token.
+    def shared_link_file(url, path: nil, link_password: nil)
+      request = ContentRequest.new(
+        SHARED_LINK_FILE_PATH,
+        { url: url, path: path, link_password: link_password },
+        auth_headers
+      )
+      DropboxApiV2.make_request(request).parsed_body
+    end
+
+    private
+
+    def shared_link(url, link_password)
+      { url: url, link_password: link_password }.compact
+    end
+
+    def post(path, params = {})
+      DropboxApiV2.make_request(HTTPRequest.new(path, params, auth_headers))
+    end
+
+    def auth_headers
+      { 'Authorization' => "Bearer #{access_token}" }
+    end
+  end
+end

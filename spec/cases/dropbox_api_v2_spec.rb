@@ -1,0 +1,79 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'webmock/rspec'
+
+describe DropboxApiV2 do
+  let(:token) { SecureRandom.hex }
+  let(:client) { DropboxApiV2::Client.new(token) }
+  let(:link) { 'https://www.dropbox.com/scl/fi/mk1mxu9/Vertical-video.MOV?rlkey=abc&dl=0' }
+  let(:metadata_url) { 'https://api.dropboxapi.com/2/sharing/get_shared_link_metadata' }
+
+  describe '.configure' do
+    after { described_class.config.api_base_url = DropboxApiV2::Configuration::API_BASE_URL }
+
+    it 'yields the config' do
+      described_class.configure { |c| c.api_base_url = 'https://api.example.com/' }
+
+      expect(described_class.config.api_base_url).to eq('https://api.example.com/')
+    end
+  end
+
+  describe '.config' do
+    it 'memoizes a configuration' do
+      expect(described_class.config).to be_a(DropboxApiV2::Configuration)
+      expect(described_class.config).to equal(described_class.config)
+    end
+  end
+
+  describe '.make_request' do
+    it 'sends the params as a json body and parses the response' do
+      stub = stub_request(:post, metadata_url)
+             .with(
+               body: { url: link },
+               headers: { 'Authorization' => "Bearer #{token}", 'Content-Type' => 'application/json' }
+             )
+             .to_return(
+               status: 200,
+               body: { '.tag' => 'file', 'name' => 'Vertical-video.MOV', 'url' => link }.to_json,
+               headers: { 'Content-Type' => 'application/json', 'X-Dropbox-Request-Id' => '9f2c1a' }
+             )
+
+      entry = client.shared_link_metadata(link)
+
+      expect(entry).to be_a(DropboxApiV2::FileEntry)
+      expect(entry.raw_url).to eq('https://www.dropbox.com/scl/fi/mk1mxu9/Vertical-video.MOV?rlkey=abc&raw=1')
+      expect(stub).to have_been_requested
+    end
+
+    it 'raises through the error middleware' do
+      body = { 'error_summary' => 'shared_link_not_found/.', 'error' => { '.tag' => 'shared_link_not_found' } }
+
+      stub_request(:post, metadata_url).to_return(
+        status: 409,
+        body: body.to_json,
+        headers: { 'Content-Type' => 'application/json', 'X-Dropbox-Request-Id' => '9f2c1a' }
+      )
+
+      expect { client.shared_link_metadata(link) }
+        .to raise_error(DropboxApiV2::SharedLinkNotFoundError) do |error|
+          expect(error.tag).to eq('shared_link_not_found')
+          expect(error.request_id).to eq('9f2c1a')
+        end
+    end
+
+    # download endpoints answer with bytes and want their args in a header
+    it 'sends a content request with an empty body and returns the raw body' do
+      stub = stub_request(:post, 'https://content.dropboxapi.com/2/sharing/get_shared_link_file')
+             .with(headers: { 'Dropbox-API-Arg' => { url: link }.to_json })
+             .to_return(
+               status: 200,
+               body: 'the bytes',
+               headers: { 'Content-Type' => 'application/octet-stream' }
+             )
+
+      expect(client.shared_link_file(link)).to eq('the bytes')
+      expect(stub).to have_been_requested
+    end
+  end
+end

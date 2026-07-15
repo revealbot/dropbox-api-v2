@@ -1,0 +1,160 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+
+describe DropboxApiV2::Client do
+  subject { described_class.new(token) }
+
+  let(:token) { SecureRandom.hex }
+  let(:file_link) { 'https://www.dropbox.com/scl/fi/mk1mxu9/Vertical-video.MOV?rlkey=abc&dl=0' }
+  let(:folder_link) { 'https://www.dropbox.com/scl/fo/9xy/Videos?rlkey=abc&dl=0' }
+
+  def response(body)
+    DropboxApiV2::HTTPResponse.new(200, {}, body)
+  end
+
+  describe '#shared_link_metadata' do
+    it 'posts the link and builds an entry of the matching tag' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(request.url).to eq('https://api.dropboxapi.com/2/sharing/get_shared_link_metadata')
+        expect(request.params).to eq(url: file_link)
+        expect(request.headers['Authorization']).to eq("Bearer #{token}")
+
+        response('.tag' => 'file', 'name' => 'Vertical-video.MOV')
+      end
+
+      entry = subject.shared_link_metadata(file_link)
+
+      expect(entry).to be_a(DropboxApiV2::FileEntry)
+      expect(entry.name).to eq('Vertical-video.MOV')
+    end
+
+    it 'sends the path of a file nested under a folder link' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(request.params).to eq(url: folder_link, path: '/subfolder/clip.mov')
+
+        response('.tag' => 'file', 'name' => 'clip.MOV')
+      end
+
+      subject.shared_link_metadata(folder_link, path: '/subfolder/clip.mov')
+    end
+
+    it 'sends the password of a protected link' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(request.params).to eq(url: file_link, link_password: 'secret')
+
+        response('.tag' => 'file')
+      end
+
+      subject.shared_link_metadata(file_link, link_password: 'secret')
+    end
+  end
+
+  describe '#list_folder' do
+    it 'asks for the shared root with an empty path, not a slash' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(request.url).to eq('https://api.dropboxapi.com/2/files/list_folder')
+        expect(request.params).to eq(path: '', shared_link: { url: folder_link })
+
+        response('entries' => [{ '.tag' => 'file', 'name' => 'clip.MOV' }], 'has_more' => false)
+      end
+
+      collection = subject.list_folder(folder_link)
+
+      expect(collection.map(&:name)).to eq(['clip.MOV'])
+    end
+
+    it 'nests the password inside shared_link' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(request.params).to eq(path: '', shared_link: { url: folder_link, link_password: 'secret' })
+
+        response('entries' => [])
+      end
+
+      subject.list_folder(folder_link, link_password: 'secret')
+    end
+
+    it 'passes extra params through' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(request.params).to include(limit: 100, path: '/subfolder')
+
+        response('entries' => [])
+      end
+
+      subject.list_folder(folder_link, path: '/subfolder', limit: 100)
+    end
+  end
+
+  describe '#list_folder_continue' do
+    it 'posts the cursor' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(request.url).to eq('https://api.dropboxapi.com/2/files/list_folder/continue')
+        expect(request.params).to eq(cursor: 'AAHHkQ1kVOA')
+
+        response('entries' => [], 'has_more' => false)
+      end
+
+      subject.list_folder_continue('AAHHkQ1kVOA')
+    end
+  end
+
+  describe '#media_url' do
+    it 'turns the metadata of a shared file into a direct content url' do
+      allow(DropboxApiV2)
+        .to receive(:make_request)
+        .and_return(response('.tag' => 'file', 'url' => file_link))
+
+      expect(subject.media_url(file_link))
+        .to eq('https://www.dropbox.com/scl/fi/mk1mxu9/Vertical-video.MOV?rlkey=abc&raw=1')
+    end
+
+    # a folder listing carries no url, so the file has to be asked for by path
+    it 'asks for a nested file by path against the folder link' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(request.params).to eq(url: folder_link, path: '/subfolder/clip.mov')
+
+        response('.tag' => 'file', 'url' => 'https://www.dropbox.com/scl/fi/zz/clip.MOV?rlkey=def&dl=0')
+      end
+
+      expect(subject.media_url(folder_link, path: '/subfolder/clip.mov'))
+        .to eq('https://www.dropbox.com/scl/fi/zz/clip.MOV?rlkey=def&raw=1')
+    end
+  end
+
+  describe '#shared_link_file' do
+    it 'calls the content host and returns the raw bytes' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(request).to be_a(DropboxApiV2::ContentRequest)
+        expect(request.url).to eq('https://content.dropboxapi.com/2/sharing/get_shared_link_file')
+        expect(request.params).to be_nil
+        expect(JSON.parse(request.headers['Dropbox-API-Arg'])).to eq('url' => file_link)
+
+        response('raw bytes')
+      end
+
+      expect(subject.shared_link_file(file_link)).to eq('raw bytes')
+    end
+  end
+
+  describe 'traversal' do
+    let(:walker) { instance_double(DropboxApiV2::FolderWalker) }
+
+    subject { described_class.new(token, walker: walker) }
+
+    it 'delegates #entries to the walker' do
+      expect(walker).to receive(:entries).with(folder_link, path: '', recursive: true, link_password: nil)
+
+      subject.entries(folder_link)
+    end
+
+    it 'delegates #files to the walker' do
+      expect(walker).to receive(:files).with(folder_link, path: '/sub', recursive: false, link_password: 'secret')
+
+      subject.files(folder_link, path: '/sub', recursive: false, link_password: 'secret')
+    end
+
+    it 'builds its own walker when none is injected' do
+      expect(described_class.new(token).walker).to be_a(DropboxApiV2::FolderWalker)
+    end
+  end
+end

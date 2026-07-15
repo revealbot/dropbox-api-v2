@@ -1,0 +1,147 @@
+# Dropbox API v2 Client
+
+## Overview
+
+dropbox-api-v2 is a Ruby gem that provides a client for the [Dropbox API v2](https://www.dropbox.com/developers/documentation/http/documentation). It is focused on working with shared links: classifying them, walking shared folders, and turning files into direct media urls.
+
+## Features
+
+- Look up a shared link and tell a file from a folder.
+- List a shared folder, one page at a time or fully walked, recursively or not.
+- Turn any shared file into a direct content url.
+- Download the bytes of a shared file.
+- Handle API errors with custom exceptions, including rate limiting.
+
+## Installation
+
+Add this line to your application's Gemfile:
+```ruby
+gem 'dropbox-api-v2'
+```
+Then, run:
+```sh
+bundle install
+```
+
+## Configuration
+
+The defaults point at the Dropbox hosts, so configuration is only needed to override them:
+```ruby
+require 'dropbox_api_v2'
+
+DropboxApiV2.configure do |config|
+  config.api_base_url = 'https://api.dropboxapi.com/'
+  config.content_base_url = 'https://content.dropboxapi.com/'
+end
+```
+
+## Usage
+
+### Creating a Client
+
+The client takes a user access token, the one stored on a `dropbox_account`:
+```ruby
+client = DropboxApiV2::Client.new(dropbox_account.access_token)
+```
+
+All endpoints used here need a real user token. App auth is not enough, `get_shared_link_file` rejects it outright.
+
+### Classifying a Shared Link
+
+Ask Dropbox what a link points at rather than guessing from its shape, the link formats have changed over time (`/s/`, `/scl/fi/`, `/scl/fo/`):
+```ruby
+entry = client.shared_link_metadata(url)
+
+if entry.file?
+  entry.raw_url
+elsif entry.folder?
+  client.files(url)
+end
+```
+
+For a password protected link, pass `link_password:` here and on every other call.
+
+### Reading a Folder
+
+`#files` and `#entries` walk a shared folder link, following both pages and nested folders:
+```ruby
+client.files(url)                    # every file, at any depth
+client.files(url, recursive: false)  # only the files directly inside
+client.entries(url)                  # files, folders and deleted entries
+client.entries(url, path: '/clips')  # starting from a subfolder
+```
+
+To page through a single level yourself:
+```ruby
+page = client.list_folder(url)       # path is '' for the shared root, not '/'
+page.cursor
+page.more?
+page = client.list_folder_continue(page.cursor)
+```
+
+Entries expose both paths. `path_lower` is case folded and is what the API expects back, `path_display` keeps the original casing and is what to show to people:
+```ruby
+file = client.files(url).first
+file.name           # "Vertical-Video.MOV"
+file.path_lower     # "/subfolder/vertical-video.mov"
+file.path_display   # "/Subfolder/Vertical-Video.MOV"
+file.size
+```
+
+### Getting a Media URL
+
+For a file link the metadata already carries the url:
+```ruby
+client.media_url(file_url)
+# => "https://www.dropbox.com/scl/fi/mk1mxu9/Vertical-video.MOV?rlkey=abc&raw=1"
+```
+
+Folder listings carry no url, so a file inside a folder has to be asked for by path against the original **folder** link:
+```ruby
+client.files(folder_url).map do |file|
+  client.media_url(folder_url, path: file.path_lower)
+end
+```
+
+That is one call per file. On a large folder it will hit the rate limit, so bound the concurrency and honour `retry_after`.
+
+`media_url` appends `?raw=1`, which renders or streams the file inline. `Entry#download_url` appends `?dl=1` instead, which forces a download. Both redirect to `dl.dropboxusercontent.com`, and both drop any flag the original link already carried, since `dl` wins over `raw` when both are present.
+
+If the bytes are the goal and no url needs to persist, skip the round trip:
+```ruby
+client.shared_link_file(folder_url, path: '/subfolder/clip.mov')
+```
+
+### Handling Errors
+
+Every error is a `DropboxApiV2::APIError` carrying `http_status`, `tag`, `error_summary` as its `message`, and the `request_id` to quote to Dropbox support:
+
+| Error | Raised on |
+| --- | --- |
+| `BadInputError` | 400, a malformed request |
+| `NotAuthorizedError` | 401, a missing or expired token |
+| `NoPermissionsError` | 403, the token may not do this |
+| `EndpointError` | 409, the endpoint refused the request |
+| `SharedLinkNotFoundError` | 409, tagged `shared_link_not_found` |
+| `SharedLinkAccessDeniedError` | 409, tagged `shared_link_access_denied` |
+| `TooManyRequestsError` | 429, rate limited |
+| `ServerError` | 5xx |
+
+```ruby
+begin
+  client.files(url)
+rescue DropboxApiV2::SharedLinkNotFoundError
+  # the link is gone or was never real
+rescue DropboxApiV2::TooManyRequestsError => e
+  sleep(e.retry_after)
+  retry
+end
+```
+
+## Development
+
+The gem is tested against Ruby 3.0 and up. To run the specs and the linter:
+```sh
+bundle install
+bundle exec rake
+```

@@ -1,0 +1,15 @@
+AllCops:
+  TargetRubyVersion: 3.0
+  NewCops: disable
+  SuggestExtensions: false
+
+Metrics/BlockLength:
+  Exclude:
+    - "spec/**/*"
+
+# enable it later
+Style/Documentation:
+  Enabled: false
+
+Style/NumericLiterals:
+  Enabled: false
