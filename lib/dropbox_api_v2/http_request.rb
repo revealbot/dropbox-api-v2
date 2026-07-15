@@ -29,6 +29,11 @@ module DropboxApiV2
       )
     end
 
+    # the faraday request middleware that encodes the body, rpc endpoints take json
+    def encoding
+      :json
+    end
+
     private
 
     def build_url(base_url)

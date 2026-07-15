@@ -18,11 +18,11 @@ module DropboxApiV2
       @config ||= DropboxApiV2::Configuration.new
     end
 
-    # every endpoint of the api is a post, the rpc ones send json, the content ones an empty body
+    # every endpoint is a post, the request decides how its body is encoded
     def make_request(request)
       connection = Faraday.new do |conn|
         conn.use      DropboxApiV2::ErrorMiddleware
-        conn.request  :json
+        conn.request  request.encoding
         conn.response :json
       end
 

@@ -10,6 +10,7 @@ dropbox-api-v2 is a Ruby gem that provides a client for the [Dropbox API v2](htt
 - List a shared folder, one page at a time or fully walked, recursively or not.
 - Turn any shared file into a direct content url.
 - Download the bytes of a shared file.
+- Refresh a short lived access token.
 - Handle API errors with custom exceptions, including rate limiting.
 
 ## Installation
@@ -25,13 +26,13 @@ bundle install
 
 ## Configuration
 
-The defaults point at the Dropbox hosts, so configuration is only needed to override them:
+The hosts default to Dropbox, so they only need configuring to override them. The app credentials have no default and are needed to refresh an access token:
 ```ruby
 require 'dropbox_api_v2'
 
 DropboxApiV2.configure do |config|
-  config.api_base_url = 'https://api.dropboxapi.com/'
-  config.content_base_url = 'https://content.dropboxapi.com/'
+  config.app_key = ENV['DROPBOX_APP_KEY']
+  config.app_secret = ENV['DROPBOX_APP_SECRET']
 end
 ```
 
@@ -45,6 +46,25 @@ client = DropboxApiV2::Client.new(dropbox_account.access_token)
 ```
 
 All endpoints used here need a real user token. App auth is not enough, `get_shared_link_file` rejects it outright.
+
+### Refreshing an Access Token
+
+Dropbox access tokens are short lived. The refresh token is the long lived one and stays valid until the user revokes it:
+```ruby
+access_token = client.refresh_token(dropbox_account.refresh_token)
+```
+
+The exchange is authorized by `app_key` and `app_secret` rather than by the access token of the client, so it works on a client holding an expired one. An expired token surfaces as a `NotAuthorizedError` tagged `expired_access_token`, which is the cue to refresh and retry:
+```ruby
+begin
+  client.files(url)
+rescue DropboxApiV2::NotAuthorizedError
+  dropbox_account.update!(access_token: client.refresh_token(dropbox_account.refresh_token))
+  retry
+end
+```
+
+A revoked refresh token comes back as a `BadInputError` tagged `invalid_grant`, which means the user has to authorize the app again.
 
 ### Classifying a Shared Link
 

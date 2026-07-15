@@ -23,17 +23,26 @@ module DropboxApiV2
 
     def parse_error
       @request_id = @headers[REQUEST_ID_HEADER] || 'unknown'
-      @tag = @body.is_a?(Hash) ? @body.dig('error', '.tag') : nil
+      @tag = error_tag
       @message = summary
 
       "Request #{@request_id}; #{http_status}: #{@message}"
     end
 
-    # rpc endpoints answer with a json error_summary, malformed requests with plain text
+    # rpc endpoints nest the tag under error, oauth2 puts a bare string there
+    def error_tag
+      return nil unless @body.is_a?(Hash)
+
+      error = @body['error']
+      error.is_a?(Hash) ? error['.tag'] : error
+    end
+
+    # rpc endpoints answer with an error_summary, oauth2 with an error_description,
+    # and a malformed request with plain text
     def summary
       return @body.to_s.strip unless @body.is_a?(Hash)
 
-      @body.fetch('error_summary', @body.to_s)
+      @body['error_summary'] || @body['error_description'] || @body.to_s
     end
   end
 

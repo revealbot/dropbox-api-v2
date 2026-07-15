@@ -136,6 +136,49 @@ describe DropboxApiV2::Client do
     end
   end
 
+  describe '#refresh_token' do
+    before do
+      DropboxApiV2.configure do |c|
+        c.app_key = 'app-key'
+        c.app_secret = 'app-secret'
+      end
+    end
+
+    after do
+      DropboxApiV2.config.app_key = nil
+      DropboxApiV2.config.app_secret = nil
+    end
+
+    it 'posts the refresh grant to the oauth host and returns the new access token' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(request).to be_a(DropboxApiV2::OAuthRequest)
+        expect(request.url).to eq('https://api.dropbox.com/oauth2/token')
+        expect(request.encoding).to eq(:url_encoded)
+        expect(request.params).to eq(
+          grant_type: 'refresh_token',
+          refresh_token: 'rt-123',
+          client_id: 'app-key',
+          client_secret: 'app-secret'
+        )
+
+        response('access_token' => 'sl.new-token', 'expires_in' => 14_400, 'token_type' => 'bearer')
+      end
+
+      expect(subject.refresh_token('rt-123')).to eq('sl.new-token')
+    end
+
+    # the exchange is authorized by the app, the access token of the client plays no part
+    it 'does not send the access token of the client' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(request.headers).not_to include('Authorization')
+
+        response('access_token' => 'sl.new-token')
+      end
+
+      subject.refresh_token('rt-123')
+    end
+  end
+
   describe 'traversal' do
     let(:walker) { instance_double(DropboxApiV2::FolderWalker) }
 

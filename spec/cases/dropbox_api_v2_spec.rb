@@ -62,6 +62,57 @@ describe DropboxApiV2 do
         end
     end
 
+    # the oauth2 token endpoint takes a form encoded body, not json like the rpc ones
+    context 'when refreshing a token' do
+      before do
+        described_class.configure do |c|
+          c.app_key = 'app-key'
+          c.app_secret = 'app-secret'
+        end
+      end
+
+      after do
+        described_class.config.app_key = nil
+        described_class.config.app_secret = nil
+      end
+
+      it 'sends the request form encoded and parses the token out' do
+        stub = stub_request(:post, 'https://api.dropbox.com/oauth2/token')
+               .with(
+                 body: {
+                   'grant_type' => 'refresh_token',
+                   'refresh_token' => 'rt-123',
+                   'client_id' => 'app-key',
+                   'client_secret' => 'app-secret'
+                 },
+                 headers: { 'Content-Type' => 'application/x-www-form-urlencoded' }
+               )
+               .to_return(
+                 status: 200,
+                 body: { 'access_token' => 'sl.new-token', 'expires_in' => 14_400 }.to_json,
+                 headers: { 'Content-Type' => 'application/json' }
+               )
+
+        expect(client.refresh_token('rt-123')).to eq('sl.new-token')
+        expect(stub).to have_been_requested
+      end
+
+      it 'raises when the refresh token is revoked' do
+        body = { 'error' => 'invalid_grant', 'error_description' => 'refresh token is invalid or revoked' }
+
+        stub_request(:post, 'https://api.dropbox.com/oauth2/token').to_return(
+          status: 400,
+          body: body.to_json,
+          headers: { 'Content-Type' => 'application/json' }
+        )
+
+        expect { client.refresh_token('rt-123') }
+          .to raise_error(DropboxApiV2::BadInputError) do |error|
+            expect(error.tag).to eq('invalid_grant')
+          end
+      end
+    end
+
     # download endpoints answer with bytes and want their args in a header
     it 'sends a content request with an empty body and returns the raw body' do
       stub = stub_request(:post, 'https://content.dropboxapi.com/2/sharing/get_shared_link_file')

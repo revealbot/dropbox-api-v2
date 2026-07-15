@@ -24,6 +24,11 @@ describe DropboxApiV2::HTTPRequest do
     expect(request.params).to eq({ path: '' })
   end
 
+  # rpc endpoints take json, the request tells make_request how to encode its body
+  it 'is json encoded' do
+    expect(described_class.new('2/files/list_folder').encoding).to eq(:json)
+  end
+
   it 'adds the default headers to the given ones' do
     request = described_class.new('2/files/list_folder', {}, 'Authorization' => 'Bearer token')
 

@@ -9,6 +9,7 @@ require 'dropbox_api_v2/folder_walker'
 require 'dropbox_api_v2/http_request'
 require 'dropbox_api_v2/http_response'
 require 'dropbox_api_v2/media_url'
+require 'dropbox_api_v2/oauth_request'
 
 module DropboxApiV2
   class Client
@@ -16,6 +17,8 @@ module DropboxApiV2
     LIST_FOLDER_PATH = '2/files/list_folder'
     LIST_FOLDER_CONTINUE_PATH = '2/files/list_folder/continue'
     SHARED_LINK_FILE_PATH = '2/sharing/get_shared_link_file'
+    TOKEN_PATH = 'oauth2/token'
+    REFRESH_GRANT = 'refresh_token'
 
     attr_reader :access_token, :walker
 
@@ -66,6 +69,20 @@ module DropboxApiV2
         auth_headers
       )
       DropboxApiV2.make_request(request).parsed_body
+    end
+
+    # Trades a refresh token for a fresh access token. Access tokens are short lived,
+    # the refresh token is the long lived one and stays valid until the user revokes it.
+    # Authorized by the app credentials, so it needs app_key and app_secret to be configured.
+    def refresh_token(token)
+      request = OAuthRequest.new(
+        TOKEN_PATH,
+        grant_type: REFRESH_GRANT,
+        refresh_token: token,
+        client_id: DropboxApiV2.config.app_key,
+        client_secret: DropboxApiV2.config.app_secret
+      )
+      DropboxApiV2.make_request(request).parsed_body['access_token']
     end
 
     private

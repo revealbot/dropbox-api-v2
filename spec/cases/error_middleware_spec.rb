@@ -45,6 +45,22 @@ describe DropboxApiV2::ErrorMiddleware do
     end
   end
 
+  # oauth2 does not share the error shape of the rpc api: the tag is a bare string
+  # under error, and the human readable part is error_description
+  context 'when the oauth2 exchange is rejected' do
+    let(:status) { 400 }
+    let(:body) do
+      { 'error' => 'invalid_grant', 'error_description' => 'refresh token is invalid or revoked' }
+    end
+
+    it 'raises BadInputError reading the flat error shape' do
+      expect { described_class.new.on_complete(env) }.to raise_error(DropboxApiV2::BadInputError) do |error|
+        expect(error.tag).to eq('invalid_grant')
+        expect(error.message).to eq('refresh token is invalid or revoked')
+      end
+    end
+  end
+
   context 'when Dropbox is down' do
     let(:status) { 503 }
 
