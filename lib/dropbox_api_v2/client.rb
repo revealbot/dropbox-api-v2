@@ -60,6 +60,18 @@ module DropboxApiV2
       shared_link_metadata(url, path: path, link_password: link_password).raw_url
     end
 
+    # A shared folder assembled into a FolderEntry whose files are the flat list of every
+    # file it holds, each carrying a resolved media_url. Call to_h on it for id, name, type
+    # and files. Resolving the urls is one call per file on top of the listing, so a large
+    # folder makes many requests, mind the rate limit.
+    def folder(url, link_password: nil)
+      entry = shared_link_metadata(url, link_password: link_password)
+      raise ArgumentError, "#{url} is not a folder link" unless entry.folder?
+
+      entry.files = files_with_media_urls(url, link_password)
+      entry
+    end
+
     # Raw bytes of a shared file, skipping the media url round trip. Content endpoints
     # do not support app auth, this one needs a user access token.
     def shared_link_file(url, path: nil, link_password: nil)
@@ -86,6 +98,12 @@ module DropboxApiV2
     end
 
     private
+
+    def files_with_media_urls(url, link_password)
+      files(url, link_password: link_password).each do |file|
+        file.media_url = media_url(url, path: file.path_lower, link_password: link_password)
+      end
+    end
 
     def shared_link(url, link_password)
       { url: url, link_password: link_password }.compact

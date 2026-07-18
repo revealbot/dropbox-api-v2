@@ -104,6 +104,64 @@ describe DropboxApiV2::Entry do
       expect(subject.client_modified).to eq('2026-07-01T10:00:00Z')
       expect(subject.server_modified).to eq('2026-07-01T10:05:00Z')
     end
+
+    describe '#type' do
+      it 'is guessed from the name' do
+        video = DropboxApiV2::Entry.build('.tag' => 'file', 'name' => 'clip.MOV')
+        image = DropboxApiV2::Entry.build('.tag' => 'file', 'name' => 'poster.png')
+
+        expect(video.type).to eq('video')
+        expect(image.type).to eq('image')
+      end
+    end
+
+    describe '#media_url' do
+      # a file shared link already carries its url
+      it 'defaults to the raw url of the shared link' do
+        entry = DropboxApiV2::Entry.build(
+          '.tag' => 'file',
+          'url' => 'https://www.dropbox.com/scl/fi/mk1/clip.MOV?rlkey=abc&dl=0'
+        )
+
+        expect(entry.media_url).to eq('https://www.dropbox.com/scl/fi/mk1/clip.MOV?rlkey=abc&raw=1')
+      end
+
+      # a folder listing has no url, so it is resolved and set from outside
+      it 'can be set, which wins over the derived one' do
+        entry = DropboxApiV2::Entry.build('.tag' => 'file', 'name' => 'clip.MOV', 'path_lower' => '/clip.mov')
+        entry.media_url = 'https://www.dropbox.com/scl/fi/zz/clip.MOV?rlkey=def&raw=1'
+
+        expect(entry.media_url).to eq('https://www.dropbox.com/scl/fi/zz/clip.MOV?rlkey=def&raw=1')
+      end
+
+      it 'is nil when the entry has neither a url nor a set one' do
+        expect(DropboxApiV2::Entry.build('.tag' => 'file', 'name' => 'clip.MOV').media_url).to be_nil
+      end
+    end
+
+    describe '#to_h' do
+      subject do
+        entry = DropboxApiV2::Entry.build(
+          '.tag' => 'file',
+          'id' => 'id:a4ayc',
+          'name' => 'Vertical-Video.MOV',
+          'path_lower' => '/vertical-video.mov',
+          'size' => 7212
+        )
+        entry.media_url = 'https://www.dropbox.com/scl/fi/zz/x?rlkey=def&raw=1'
+        entry
+      end
+
+      it 'is the id, media url, type, name and size' do
+        expect(subject.to_h).to eq(
+          id: 'id:a4ayc',
+          media_url: 'https://www.dropbox.com/scl/fi/zz/x?rlkey=def&raw=1',
+          type: 'video',
+          name: 'Vertical-Video.MOV',
+          size: 7212
+        )
+      end
+    end
   end
 
   describe DropboxApiV2::FolderEntry do
@@ -111,6 +169,34 @@ describe DropboxApiV2::Entry do
       entry = DropboxApiV2::Entry.build('.tag' => 'folder', 'shared_folder_id' => '84528192421')
 
       expect(entry.shared_folder_id).to eq('84528192421')
+    end
+
+    it 'is always of type folder' do
+      expect(DropboxApiV2::Entry.build('.tag' => 'folder', 'name' => 'Videos').type).to eq('folder')
+    end
+
+    describe '#to_h' do
+      subject { DropboxApiV2::Entry.build('.tag' => 'folder', 'id' => 'id:fold', 'name' => 'Creatives') }
+
+      it 'has no files until they are set' do
+        expect(subject.files).to eq([])
+        expect(subject.to_h).to eq(id: 'id:fold', name: 'Creatives', type: 'folder', files: [])
+      end
+
+      it 'is the id, name, type and the files as hashes' do
+        file = DropboxApiV2::Entry.build('.tag' => 'file', 'id' => 'id:a', 'name' => 'a.MOV', 'size' => 10)
+        file.media_url = 'https://dropbox.com/a?raw=1'
+        subject.files = [file]
+
+        expect(subject.to_h).to eq(
+          id: 'id:fold',
+          name: 'Creatives',
+          type: 'folder',
+          files: [
+            { id: 'id:a', media_url: 'https://dropbox.com/a?raw=1', type: 'video', name: 'a.MOV', size: 10 }
+          ]
+        )
+      end
     end
   end
 end

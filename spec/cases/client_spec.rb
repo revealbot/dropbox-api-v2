@@ -121,6 +121,77 @@ describe DropboxApiV2::Client do
     end
   end
 
+  describe '#folder' do
+    let(:walker) { instance_double(DropboxApiV2::FolderWalker) }
+
+    subject { described_class.new(token, walker: walker) }
+
+    let(:folder_meta) do
+      DropboxApiV2::Entry.build('.tag' => 'folder', 'id' => 'id:fold', 'name' => 'Creatives')
+    end
+    # walker.files already returns a flat, recursive list, so a nested file arrives here too
+    let(:top_file) do
+      DropboxApiV2::Entry.build(
+        '.tag' => 'file', 'id' => 'id:a', 'name' => 'a.MOV', 'path_lower' => '/a.mov', 'size' => 120
+      )
+    end
+    let(:nested_file) do
+      DropboxApiV2::Entry.build(
+        '.tag' => 'file', 'id' => 'id:b', 'name' => 'b.jpg', 'path_lower' => '/sub/b.jpg', 'size' => 33
+      )
+    end
+
+    before do
+      allow(subject)
+        .to receive(:shared_link_metadata)
+        .with(folder_link, link_password: nil)
+        .and_return(folder_meta)
+
+      allow(walker)
+        .to receive(:files)
+        .with(folder_link, path: '', recursive: true, link_password: nil)
+        .and_return([top_file, nested_file])
+
+      allow(subject).to receive(:media_url).with(folder_link, path: '/a.mov', link_password: nil)
+                                           .and_return('https://dropbox.com/a?raw=1')
+      allow(subject).to receive(:media_url).with(folder_link, path: '/sub/b.jpg', link_password: nil)
+                                           .and_return('https://dropbox.com/b?raw=1')
+    end
+
+    it 'assembles the folder, its files flat and each with a resolved media url' do
+      expect(subject.folder(folder_link).to_h).to eq(
+        id: 'id:fold',
+        name: 'Creatives',
+        type: 'folder',
+        files: [
+          { id: 'id:a', media_url: 'https://dropbox.com/a?raw=1', type: 'video', name: 'a.MOV', size: 120 },
+          { id: 'id:b', media_url: 'https://dropbox.com/b?raw=1', type: 'image', name: 'b.jpg', size: 33 }
+        ]
+      )
+    end
+
+    it 'passes the link password down to every call' do
+      allow(subject).to receive(:shared_link_metadata)
+        .with(folder_link, link_password: 'secret').and_return(folder_meta)
+      allow(walker).to receive(:files)
+        .with(folder_link, path: '', recursive: true, link_password: 'secret')
+        .and_return([top_file])
+      allow(subject).to receive(:media_url)
+        .with(folder_link, path: '/a.mov', link_password: 'secret')
+        .and_return('https://dropbox.com/a?raw=1')
+
+      expect(subject.folder(folder_link, link_password: 'secret').files).to eq([top_file])
+    end
+
+    it 'refuses a link that is not a folder' do
+      allow(subject).to receive(:shared_link_metadata)
+        .with(file_link, link_password: nil)
+        .and_return(DropboxApiV2::Entry.build('.tag' => 'file', 'name' => 'clip.MOV'))
+
+      expect { subject.folder(file_link) }.to raise_error(ArgumentError, /not a folder link/)
+    end
+  end
+
   describe '#shared_link_file' do
     it 'calls the content host and returns the raw bytes' do
       expect(DropboxApiV2).to receive(:make_request) do |request|

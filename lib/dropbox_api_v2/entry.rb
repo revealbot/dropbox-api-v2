@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'dropbox_api_v2/file_type'
 require 'dropbox_api_v2/media_url'
 
 module DropboxApiV2
@@ -80,6 +81,10 @@ module DropboxApiV2
   end
 
   class FileEntry < Entry
+    # a folder listing carries no url, so the media url of a nested file has to be resolved
+    # and set here, see Client#media_url. A file shared link already has its url.
+    attr_writer :media_url
+
     def size
       data['size']
     end
@@ -100,14 +105,56 @@ module DropboxApiV2
       data['server_modified']
     end
 
+    # image, video or other, guessed from the extension
+    def type
+      FileType.of(name)
+    end
+
+    def media_url
+      @media_url ||= raw_url
+    end
+
+    def to_h
+      {
+        id: id,
+        media_url: media_url,
+        type: type,
+        name: name,
+        size: size
+      }
+    end
+
     def file?
       true
     end
   end
 
   class FolderEntry < Entry
+    TYPE = 'folder'
+
+    # the files under this folder, flat, see Client#folder. Not part of the metadata,
+    # it is filled in once the folder has been walked.
+    attr_writer :files
+
     def shared_folder_id
       data['shared_folder_id']
+    end
+
+    def type
+      TYPE
+    end
+
+    def files
+      @files ||= []
+    end
+
+    def to_h
+      {
+        id: id,
+        name: name,
+        type: type,
+        files: files.map(&:to_h)
+      }
     end
 
     def folder?

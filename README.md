@@ -9,6 +9,7 @@ dropbox-api-v2 is a Ruby gem that provides a client for the [Dropbox API v2](htt
 - Look up a shared link and tell a file from a folder.
 - List a shared folder, one page at a time or fully walked, recursively or not.
 - Turn any shared file into a direct content url.
+- Assemble a shared folder into a flat, serializable list of its files.
 - Download the bytes of a shared file.
 - Refresh a short lived access token.
 - Handle API errors with custom exceptions, including rate limiting.
@@ -131,6 +132,33 @@ If the bytes are the goal and no url needs to persist, skip the round trip:
 ```ruby
 client.shared_link_file(folder_url, path: '/subfolder/clip.mov')
 ```
+
+### A Folder as a Structure
+
+`#folder` assembles a shared folder into a ready to serialize structure: the folder's `id`, `name`, `type` and a flat list of every file it holds, at any depth, each with a resolved `media_url`:
+```ruby
+client.folder(folder_url).to_h
+# {
+#   id: "id:892...",
+#   name: "Creatives",
+#   type: "folder",
+#   files: [
+#     { id: "id:a1b...", media_url: "https://www.dropbox.com/scl/fi/aaa/A.MOV?rlkey=k&raw=1",
+#       type: "video", name: "A.MOV", size: 1048576 },
+#     { id: "id:c3d...", media_url: "https://www.dropbox.com/scl/fi/bbb/B.jpg?rlkey=k&raw=1",
+#       type: "image", name: "B.jpg", size: 20480 }
+#   ]
+# }
+```
+
+`type` is `"image"`, `"video"` or `"other"`, guessed from the file extension since Dropbox exposes no mime type. A folder is always `"folder"`. The individual pieces are on the entries too, so you can build the structure yourself when you want to bound the requests:
+```ruby
+files = client.files(folder_url)
+files.each { |file| file.media_url = client.media_url(folder_url, path: file.path_lower) }
+files.map(&:to_h)
+```
+
+`#folder` resolves one media url per file, so it makes as many requests as there are files. On a large folder that will hit the rate limit, so honour `retry_after`, and drive the loop above yourself if you need to bound the concurrency.
 
 ### Handling Errors
 
