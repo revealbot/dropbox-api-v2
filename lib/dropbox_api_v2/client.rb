@@ -11,6 +11,7 @@ require 'dropbox_api_v2/http_response'
 require 'dropbox_api_v2/media_url'
 require 'dropbox_api_v2/oauth_request'
 require 'dropbox_api_v2/thumbnail'
+require 'dropbox_api_v2/token'
 
 module DropboxApiV2
   class Client
@@ -106,6 +107,7 @@ module DropboxApiV2
     # Trades a refresh token for a fresh access token. Access tokens are short lived,
     # the refresh token is the long lived one and stays valid until the user revokes it.
     # Authorized by the app credentials, so it needs app_key and app_secret to be configured.
+    # Returns a Token carrying the new access token and when it expires.
     def refresh_token(token)
       request = OAuthRequest.new(
         TOKEN_PATH,
@@ -114,7 +116,8 @@ module DropboxApiV2
         client_id: DropboxApiV2.config.app_key,
         client_secret: DropboxApiV2.config.app_secret
       )
-      DropboxApiV2.make_request(request).parsed_body['access_token']
+      body = DropboxApiV2.make_request(request).parsed_body
+      Token.new(body['access_token'], body['expires_in'])
     end
 
     private

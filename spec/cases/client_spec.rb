@@ -277,7 +277,7 @@ describe DropboxApiV2::Client do
       DropboxApiV2.config.app_secret = nil
     end
 
-    it 'posts the refresh grant to the oauth host and returns the new access token' do
+    it 'posts the refresh grant to the oauth host and returns the new token with its expiry' do
       expect(DropboxApiV2).to receive(:make_request) do |request|
         expect(request).to be_a(DropboxApiV2::OAuthRequest)
         expect(request.url).to eq('https://api.dropbox.com/oauth2/token')
@@ -292,7 +292,12 @@ describe DropboxApiV2::Client do
         response('access_token' => 'sl.new-token', 'expires_in' => 14_400, 'token_type' => 'bearer')
       end
 
-      expect(subject.refresh_token('rt-123')).to eq('sl.new-token')
+      token = subject.refresh_token('rt-123')
+
+      expect(token).to be_a(DropboxApiV2::Token)
+      expect(token.access_token).to eq('sl.new-token')
+      expect(token.expires_in).to eq(14_400)
+      expect(token.expires_at).to be_within(5).of(Time.now + 14_400)
     end
 
     # the exchange is authorized by the app, the access token of the client plays no part

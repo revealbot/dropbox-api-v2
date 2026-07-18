@@ -93,7 +93,10 @@ describe DropboxApiV2 do
                  headers: { 'Content-Type' => 'application/json' }
                )
 
-        expect(client.refresh_token('rt-123')).to eq('sl.new-token')
+        token = client.refresh_token('rt-123')
+
+        expect(token.access_token).to eq('sl.new-token')
+        expect(token.expires_in).to eq(14_400)
         expect(stub).to have_been_requested
       end
 

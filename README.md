@@ -51,9 +51,12 @@ All endpoints used here need a real user token. App auth is not enough, `get_sha
 
 ### Refreshing an Access Token
 
-Dropbox access tokens are short lived. The refresh token is the long lived one and stays valid until the user revokes it:
+Dropbox access tokens are short lived. The refresh token is the long lived one and stays valid until the user revokes it. `#refresh_token` returns a `Token` with the new access token and when it expires:
 ```ruby
-access_token = client.refresh_token(dropbox_account.refresh_token)
+token = client.refresh_token(dropbox_account.refresh_token)
+token.access_token   # "sl.new-token"
+token.expires_in     # 14400, the seconds Dropbox granted
+token.expires_at     # a Time, expires_in from now
 ```
 
 The exchange is authorized by `app_key` and `app_secret` rather than by the access token of the client, so it works on a client holding an expired one. An expired token surfaces as a `NotAuthorizedError` tagged `expired_access_token`, which is the cue to refresh and retry:
@@ -61,7 +64,8 @@ The exchange is authorized by `app_key` and `app_secret` rather than by the acce
 begin
   client.files(url)
 rescue DropboxApiV2::NotAuthorizedError
-  dropbox_account.update!(access_token: client.refresh_token(dropbox_account.refresh_token))
+  token = client.refresh_token(dropbox_account.refresh_token)
+  dropbox_account.update!(access_token: token.access_token, token_expires_at: token.expires_at)
   retry
 end
 ```
