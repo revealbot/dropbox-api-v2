@@ -207,6 +207,63 @@ describe DropboxApiV2::Client do
     end
   end
 
+  describe '#thumbnail_for_id' do
+    it 'requests the content host by a path resource and returns bytes with a type' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(request).to be_a(DropboxApiV2::ContentRequest)
+        expect(request.url).to eq('https://content.dropboxapi.com/2/files/get_thumbnail_v2')
+        expect(request.params).to be_nil
+        expect(JSON.parse(request.headers['Dropbox-API-Arg'])).to eq(
+          'resource' => { '.tag' => 'path', 'path' => 'id:abc' },
+          'format' => 'jpeg', 'size' => 'w640h480', 'mode' => 'strict'
+        )
+
+        response('the bytes')
+      end
+
+      thumbnail = subject.thumbnail_for_id('id:abc')
+
+      expect(thumbnail).to be_a(DropboxApiV2::Thumbnail)
+      expect(thumbnail.body).to eq('the bytes')
+      expect(thumbnail.type).to eq('image/jpeg')
+    end
+
+    it 'honours the requested format and size' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(JSON.parse(request.headers['Dropbox-API-Arg'])).to include('format' => 'png', 'size' => 'w256h256')
+
+        response('the bytes')
+      end
+
+      expect(subject.thumbnail_for_id('id:abc', format: 'png', size: 'w256h256').type).to eq('image/png')
+    end
+  end
+
+  describe '#thumbnail_for_url' do
+    it 'requests the content host by a link resource' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(JSON.parse(request.headers['Dropbox-API-Arg'])['resource'])
+          .to eq('.tag' => 'link', 'url' => file_link)
+
+        response('the bytes')
+      end
+
+      expect(subject.thumbnail_for_url(file_link).body).to eq('the bytes')
+    end
+
+    it 'includes the nested path and the link password when given' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(JSON.parse(request.headers['Dropbox-API-Arg'])['resource']).to eq(
+          '.tag' => 'link', 'url' => folder_link, 'path' => '/sub/clip.mov', 'password' => 'secret'
+        )
+
+        response('the bytes')
+      end
+
+      subject.thumbnail_for_url(folder_link, path: '/sub/clip.mov', link_password: 'secret')
+    end
+  end
+
   describe '#refresh_token' do
     before do
       DropboxApiV2.configure do |c|

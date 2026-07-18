@@ -126,5 +126,26 @@ describe DropboxApiV2 do
       expect(client.shared_link_file(link)).to eq('the bytes')
       expect(stub).to have_been_requested
     end
+
+    # a thumbnail is bytes too, the json response middleware must leave the binary body alone
+    it 'returns a thumbnail as bytes with a content type' do
+      arg = {
+        resource: { '.tag' => 'link', 'url' => link },
+        format: 'jpeg', size: 'w640h480', mode: 'strict'
+      }
+      stub = stub_request(:post, 'https://content.dropboxapi.com/2/files/get_thumbnail_v2')
+             .with(headers: { 'Dropbox-API-Arg' => arg.to_json })
+             .to_return(
+               status: 200,
+               body: "\xFF\xD8\xFFbinary-jpeg-bytes",
+               headers: { 'Content-Type' => 'application/octet-stream' }
+             )
+
+      thumbnail = client.thumbnail_for_url(link)
+
+      expect(thumbnail.body).to eq("\xFF\xD8\xFFbinary-jpeg-bytes")
+      expect(thumbnail.type).to eq('image/jpeg')
+      expect(stub).to have_been_requested
+    end
   end
 end

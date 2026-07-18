@@ -11,6 +11,7 @@ dropbox-api-v2 is a Ruby gem that provides a client for the [Dropbox API v2](htt
 - Turn any shared file into a direct content url.
 - Assemble a shared folder into a flat, serializable list of its files.
 - Download the bytes of a shared file.
+- Fetch a file's thumbnail as bytes with its content type.
 - Refresh a short lived access token.
 - Handle API errors with custom exceptions, including rate limiting.
 
@@ -159,6 +160,30 @@ files.map(&:to_h)
 ```
 
 `#folder` resolves one media url per file, so it makes as many requests as there are files. On a large folder that will hit the rate limit, so honour `retry_after`, and drive the loop above yourself if you need to bound the concurrency.
+
+### Getting a Thumbnail
+
+A thumbnail is the image itself, not a link. Fetch it by the file's id or by a shared link, and get back a `Thumbnail` carrying the bytes and their content type:
+```ruby
+thumbnail = client.thumbnail_for_id(file.id)   # file.id is the "id:..." from a listing
+thumbnail = client.thumbnail_for_url(file_url)  # or a shared link
+
+thumbnail.body   # the image bytes, write them to a file or stream them onward
+thumbnail.type   # "image/jpeg"
+```
+
+By id, the file has to live in the authenticated user's own Dropbox. By url works for any shared link, and reaches a file nested under a folder link with `path`:
+```ruby
+client.thumbnail_for_url(folder_url, path: '/subfolder/clip.mov')
+client.thumbnail_for_url(protected_url, link_password: 'secret')
+```
+
+The size defaults to `w640h480` and the format to `jpeg`. Both are configurable, `format` is `"jpeg"` or `"png"`, `size` is one of Dropbox's steps from `w32h32` up to `w2048h1536`:
+```ruby
+client.thumbnail_for_id(file.id, format: 'png', size: 'w256h256')
+```
+
+Dropbox streams the bytes as `application/octet-stream`, so `type` reflects the requested `format` rather than the response. A file that cannot be thumbnailed (an unsupported type, for instance) raises an `EndpointError`.
 
 ### Handling Errors
 

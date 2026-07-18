@@ -10,6 +10,7 @@ require 'dropbox_api_v2/http_request'
 require 'dropbox_api_v2/http_response'
 require 'dropbox_api_v2/media_url'
 require 'dropbox_api_v2/oauth_request'
+require 'dropbox_api_v2/thumbnail'
 
 module DropboxApiV2
   class Client
@@ -17,8 +18,14 @@ module DropboxApiV2
     LIST_FOLDER_PATH = '2/files/list_folder'
     LIST_FOLDER_CONTINUE_PATH = '2/files/list_folder/continue'
     SHARED_LINK_FILE_PATH = '2/sharing/get_shared_link_file'
+    THUMBNAIL_PATH = '2/files/get_thumbnail_v2'
     TOKEN_PATH = 'oauth2/token'
     REFRESH_GRANT = 'refresh_token'
+
+    # Dropbox's own default size is a tiny w64h64, this is a more useful preview.
+    THUMBNAIL_FORMAT = 'jpeg'
+    THUMBNAIL_SIZE = 'w640h480'
+    THUMBNAIL_MODE = 'strict'
 
     attr_reader :access_token, :walker
 
@@ -83,6 +90,19 @@ module DropboxApiV2
       DropboxApiV2.make_request(request).parsed_body
     end
 
+    # A thumbnail of a file addressed by its id (or path) in the account. The file has to live
+    # in the authenticated user's own Dropbox. Returns a Thumbnail whose body is the image bytes.
+    def thumbnail_for_id(id, format: THUMBNAIL_FORMAT, size: THUMBNAIL_SIZE)
+      thumbnail({ '.tag' => 'path', 'path' => id }, format, size)
+    end
+
+    # A thumbnail of a file addressed by a shared link. Pass path to reach a file nested under
+    # a shared folder link, and link_password for a protected link. Returns a Thumbnail.
+    def thumbnail_for_url(url, path: nil, link_password: nil, format: THUMBNAIL_FORMAT, size: THUMBNAIL_SIZE)
+      resource = { '.tag' => 'link', 'url' => url, 'path' => path, 'password' => link_password }.compact
+      thumbnail(resource, format, size)
+    end
+
     # Trades a refresh token for a fresh access token. Access tokens are short lived,
     # the refresh token is the long lived one and stays valid until the user revokes it.
     # Authorized by the app credentials, so it needs app_key and app_secret to be configured.
@@ -98,6 +118,15 @@ module DropboxApiV2
     end
 
     private
+
+    def thumbnail(resource, format, size)
+      request = ContentRequest.new(
+        THUMBNAIL_PATH,
+        { resource: resource, format: format, size: size, mode: THUMBNAIL_MODE },
+        auth_headers
+      )
+      Thumbnail.new(DropboxApiV2.make_request(request).parsed_body, format)
+    end
 
     def files_with_media_urls(url, link_password)
       files(url, link_password: link_password).each do |file|
