@@ -20,6 +20,7 @@ module DropboxApiV2
     LIST_FOLDER_CONTINUE_PATH = '2/files/list_folder/continue'
     SHARED_LINK_FILE_PATH = '2/sharing/get_shared_link_file'
     THUMBNAIL_PATH = '2/files/get_thumbnail_v2'
+    TEMPORARY_LINK_PATH = '2/files/get_temporary_link'
     TOKEN_PATH = 'oauth2/token'
     REFRESH_GRANT = 'refresh_token'
 
@@ -66,6 +67,15 @@ module DropboxApiV2
     # Folder listings carry no url, so each file costs one call, mind the rate limit.
     def media_url(url, path: nil, link_password: nil)
       shared_link_metadata(url, path: path, link_password: link_password).raw_url
+    end
+
+    # A short lived direct download url for a file in the authenticated user's own Dropbox,
+    # addressed by its id or path. Unlike shared-link resolution this works for a file in a
+    # shared folder the user is a member of, which Dropbox refuses to reach through the folder
+    # link. The link redirects to dl.dropboxusercontent.com and expires in ~4 hours, so resolve
+    # it close to when the bytes are fetched. Needs the files.content.read scope.
+    def temporary_link(path)
+      post(TEMPORARY_LINK_PATH, path: path).parsed_body['link']
     end
 
     # A shared folder assembled into a FolderEntry whose files are the flat list of every

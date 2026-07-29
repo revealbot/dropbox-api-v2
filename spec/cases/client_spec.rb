@@ -121,6 +121,22 @@ describe DropboxApiV2::Client do
     end
   end
 
+  describe '#temporary_link' do
+    let(:temp_link) { 'https://dl.dropboxusercontent.com/apitl/1/abc/clip.MOV' }
+
+    it 'posts the file id and returns the direct download link' do
+      expect(DropboxApiV2).to receive(:make_request) do |request|
+        expect(request.url).to eq('https://api.dropboxapi.com/2/files/get_temporary_link')
+        expect(request.params).to eq(path: 'id:4LyZZEV5W0cAAAAAAAAABg')
+        expect(request.headers['Authorization']).to eq("Bearer #{token}")
+
+        response('metadata' => { '.tag' => 'file', 'name' => 'clip.MOV' }, 'link' => temp_link)
+      end
+
+      expect(subject.temporary_link('id:4LyZZEV5W0cAAAAAAAAABg')).to eq(temp_link)
+    end
+  end
+
   describe '#folder' do
     let(:walker) { instance_double(DropboxApiV2::FolderWalker) }
 
