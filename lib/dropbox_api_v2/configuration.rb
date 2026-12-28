@@ -19,5 +19,11 @@ module DropboxApiV2
       @content_base_url = CONTENT_BASE_URL
       @oauth_base_url = OAUTH_BASE_URL
     end
+
+    # the default output shows the app secret, keep it out of logs and error reports
+    def inspect
+      "#<#{self.class.name} api_base_url=#{api_base_url.inspect} " \
+        "content_base_url=#{content_base_url.inspect} oauth_base_url=#{oauth_base_url.inspect}>"
+    end
   end
 end

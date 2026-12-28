@@ -12,5 +12,10 @@ module DropboxApiV2
       @parsed_body = body
       @request_id = @headers[REQUEST_ID_HEADER]
     end
+
+    # the body of a token refresh carries the access token, keep it out of logs and error reports
+    def inspect
+      "#<#{self.class.name} status=#{status} request_id=#{request_id.inspect}>"
+    end
   end
 end

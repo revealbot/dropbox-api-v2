@@ -38,4 +38,12 @@ describe DropboxApiV2::Configuration do
     expect(config.app_key).to eq('key')
     expect(config.app_secret).to eq('secret')
   end
+
+  it 'does not show the app secret when inspected' do
+    config = described_class.new
+    config.app_secret = 'app-secret-value'
+
+    expect(config.inspect).to include('https://api.dropboxapi.com/')
+    expect(config.inspect).not_to include('app-secret-value')
+  end
 end

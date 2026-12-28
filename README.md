@@ -17,9 +17,9 @@ dropbox-api-v2 is a Ruby gem that provides a client for the [Dropbox API v2](htt
 
 ## Installation
 
-Add this line to your application's Gemfile:
+The gem is not on rubygems.org, install it from this repository. Add this line to your application's Gemfile:
 ```ruby
-gem 'dropbox-api-v2'
+gem 'dropbox-api-v2', git: 'https://github.com/revealbot/dropbox-api-v2.git', tag: 'v0.1.1'
 ```
 Then, run:
 ```sh

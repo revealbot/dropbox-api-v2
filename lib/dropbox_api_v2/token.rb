@@ -12,5 +12,10 @@ module DropboxApiV2
       @expires_in = expires_in
       @expires_at = now + expires_in if expires_in
     end
+
+    # the default output shows the access token, keep it out of logs and error reports
+    def inspect
+      "#<#{self.class.name} expires_at=#{expires_at.inspect}>"
+    end
   end
 end

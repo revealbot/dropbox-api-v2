@@ -39,6 +39,14 @@ describe DropboxApiV2::HTTPRequest do
     )
   end
 
+  # the headers carry the access token, the oauth params the app secret
+  it 'shows the path but no params or headers when inspected' do
+    request = described_class.new('oauth2/token', { client_secret: 'app-secret' }, 'Authorization' => 'Bearer token')
+
+    expect(request.inspect).to include('oauth2/token')
+    expect(request.inspect).not_to include('app-secret', 'Bearer token')
+  end
+
   context 'when the base url is configured' do
     after { DropboxApiV2.config.api_base_url = DropboxApiV2::Configuration::API_BASE_URL }
 

@@ -32,4 +32,14 @@ describe DropboxApiV2::HTTPResponse do
   it 'keeps a raw body as is' do
     expect(described_class.new(200, {}, 'raw bytes').parsed_body).to eq('raw bytes')
   end
+
+  # the body of a token refresh carries the new access token
+  it 'shows the status and the request id but no body or headers when inspected' do
+    headers = { 'x-dropbox-request-id' => 'abc123', 'set-cookie' => 'session-value' }
+    response = described_class.new(200, headers, 'access_token' => 'sl.new-token')
+
+    expect(response.inspect).to include('200', 'abc123')
+    expect(response.inspect).not_to include('sl.new-token')
+    expect(response.inspect).not_to include('session-value')
+  end
 end

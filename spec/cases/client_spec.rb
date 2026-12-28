@@ -13,6 +13,12 @@ describe DropboxApiV2::Client do
     DropboxApiV2::HTTPResponse.new(200, {}, body)
   end
 
+  describe '#inspect' do
+    it 'does not show the access token' do
+      expect(subject.inspect).not_to include(token)
+    end
+  end
+
   describe '#shared_link_metadata' do
     it 'posts the link and builds an entry of the matching tag' do
       expect(DropboxApiV2).to receive(:make_request) do |request|
@@ -127,13 +133,13 @@ describe DropboxApiV2::Client do
     it 'posts the file id and returns the direct download link' do
       expect(DropboxApiV2).to receive(:make_request) do |request|
         expect(request.url).to eq('https://api.dropboxapi.com/2/files/get_temporary_link')
-        expect(request.params).to eq(path: 'id:4LyZZEV5W0cAAAAAAAAABg')
+        expect(request.params).to eq(path: 'id:a4ayc_80_OEAAAAAAAAAXw')
         expect(request.headers['Authorization']).to eq("Bearer #{token}")
 
         response('metadata' => { '.tag' => 'file', 'name' => 'clip.MOV' }, 'link' => temp_link)
       end
 
-      expect(subject.temporary_link('id:4LyZZEV5W0cAAAAAAAAABg')).to eq(temp_link)
+      expect(subject.temporary_link('id:a4ayc_80_OEAAAAAAAAAXw')).to eq(temp_link)
     end
   end
 
@@ -205,6 +211,16 @@ describe DropboxApiV2::Client do
         .and_return(DropboxApiV2::Entry.build('.tag' => 'file', 'name' => 'clip.MOV'))
 
       expect { subject.folder(file_link) }.to raise_error(ArgumentError, /not a folder link/)
+    end
+
+    # the rlkey of a shared link gives access to the file
+    it 'keeps the link out of the error message' do
+      allow(subject).to receive(:shared_link_metadata)
+        .and_return(DropboxApiV2::Entry.build('.tag' => 'file', 'name' => 'clip.MOV'))
+
+      expect { subject.folder(file_link) }.to raise_error(ArgumentError) do |error|
+        expect(error.message).not_to include('rlkey')
+      end
     end
   end
 

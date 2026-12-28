@@ -34,6 +34,12 @@ module DropboxApiV2
       :json
     end
 
+    # the headers carry the access token and the oauth params carry the app secret,
+    # so only the path is shown
+    def inspect
+      "#<#{self.class.name} #{raw_path}>"
+    end
+
     private
 
     def build_url(base_url)
