@@ -36,6 +36,11 @@ module DropboxApiV2
       @walker = walker || FolderWalker.new(self)
     end
 
+    # the default output shows the access token, keep it out of logs and error reports
+    def inspect
+      "#<#{self.class.name}>"
+    end
+
     # Metadata of a shared link. Returns a FileEntry or a FolderEntry, branch on #file?
     # rather than on the shape of the url, Dropbox has changed link formats before.
     # Pass path to address a file nested under a shared folder link.
@@ -84,7 +89,8 @@ module DropboxApiV2
     # folder makes many requests, mind the rate limit.
     def folder(url, link_password: nil)
       entry = shared_link_metadata(url, link_password: link_password)
-      raise ArgumentError, "#{url} is not a folder link" unless entry.folder?
+      # the link stays out of the message, its rlkey gives access to the file
+      raise ArgumentError, 'the link is not a folder link' unless entry.folder?
 
       entry.files = files_with_media_urls(url, link_password)
       entry

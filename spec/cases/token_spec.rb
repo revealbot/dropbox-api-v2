@@ -10,6 +10,10 @@ describe DropboxApiV2::Token do
     expect(token.expires_in).to eq(14_400)
   end
 
+  it 'does not show the access token when inspected' do
+    expect(described_class.new('sl.new-token', 14_400).inspect).not_to include('sl.new-token')
+  end
+
   it 'computes the absolute expiry from a given now' do
     now = Time.utc(2026, 7, 18, 12, 0, 0)
 
